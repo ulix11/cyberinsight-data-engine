@@ -33,3 +33,9 @@ build/
 .vscode/
 .devtemp/
 start
+
+### AI Assistants ###
+.agent/
+.agents/
+.claude/
+.codex/
