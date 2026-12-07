@@ -30,7 +30,7 @@ class ConversorRegistroTest {
 					.setHeader()
 					.setSkipHeaderRecord(true)
 					.setAllowMissingColumnNames(true)
-					.build()
+					.get()
 			)
 		) {
 			primeiro = parser.iterator().next();

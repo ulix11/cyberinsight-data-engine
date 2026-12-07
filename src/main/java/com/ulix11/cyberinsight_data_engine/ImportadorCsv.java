@@ -40,7 +40,7 @@ public class ImportadorCsv {
 			.setHeader()
 			.setSkipHeaderRecord(true)
 			.setAllowMissingColumnNames(true)
-			.build();
+			.get();
 
 		try (
 			Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8);

@@ -89,7 +89,7 @@ mvn spring-boot:run
 Para conferir a quantidade total e uma amostra das 10 primeiras linhas gravadas usando `conferencia.sql`:
 
 ```bash
-docker compose exec -T postgres psql -U cyberinsight -d cyberinsight -f conferencia.sql
+docker compose exec -T postgres psql -U cyberinsight -d cyberinsight < conferencia.sql
 ```
 
 Ou com `psql` local:
@@ -106,7 +106,7 @@ Os testes automatizados utilizam JUnit 5, Spring Boot Test e banco H2 em memóri
 
 ### Como repetir os testes
 
-- Suíte completa:
+- Suíte completa (todos os 34 testes no mesmo processo Maven):
   ```bash
   mvn test
   ```
@@ -114,7 +114,7 @@ Os testes automatizados utilizam JUnit 5, Spring Boot Test e banco H2 em memóri
   ```bash
   mvn clean package
   ```
-- Execução isolada por classe de teste (útil devido à limitação documentada abaixo):
+- Execução isolada por classe de teste (opcional):
   ```bash
   mvn -B test -Dtest=AtaqueCiberneticoTest
   mvn -B test -Dtest=AtaqueCiberneticoRepositoryTest
@@ -128,15 +128,15 @@ Os testes automatizados utilizam JUnit 5, Spring Boot Test e banco H2 em memóri
 
 | Execução / Suíte | Comando utilizado | Resultado | Contagem observada |
 | --- | --- | --- | --- |
+| Suíte completa + empacotamento | `mvn -B clean package` | **Aprovado** | `Tests run: 34, Failures: 0, Errors: 0, Skipped: 0` |
 | Entidade JPA (`AtaqueCiberneticoTest`) | `mvn -B test -Dtest=AtaqueCiberneticoTest` | **Aprovado** | `Tests run: 2, Failures: 0, Errors: 0, Skipped: 0` |
 | Repositório (`AtaqueCiberneticoRepositoryTest`) | `mvn -B test -Dtest=AtaqueCiberneticoRepositoryTest` | **Aprovado** | `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` |
 | Regras unitárias (`ValidadorFormatoTest`, `HashRegistroTest`, `ConversorRegistroTest`) | `mvn -B test -Dtest=ValidadorFormatoTest,HashRegistroTest,ConversorRegistroTest` | **Aprovado** | `Tests run: 17, Failures: 0, Errors: 0, Skipped: 0` (12 + 3 + 2) |
 | Importador (`ImportadorCsvTest`) | `mvn -B test -Dtest=ImportadorCsvTest` | **Aprovado** | `Tests run: 11, Failures: 0, Errors: 0, Skipped: 0` |
 | Runner de partida (`ImportacaoRunnerTest`) | `mvn -B test -Dtest=ImportacaoRunnerTest` | **Aprovado** | `Tests run: 2, Failures: 0, Errors: 0, Skipped: 0` |
 | Carga do contexto (`CyberinsightDataEngineApplicationTests`) | `mvn -B test -Dtest=CyberinsightDataEngineApplicationTests` | **Aprovado** | `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` |
-| Suíte completa em processo único | `mvn -B test` | **Falho (parcial)** | `Tests run: 34, Failures: 0, Errors: 14, Skipped: 0` (20 aprovados, 14 erros) |
-| Empacotamento completo | `mvn -B clean package` | **Falho (parcial)** | `Tests run: 34, Failures: 0, Errors: 14, Skipped: 0` |
-| Importação real no PostgreSQL (`mvn spring-boot:run` + `conferencia.sql`) | — | **Não executado** | Sem contêiner PostgreSQL ativo e sem `dados/cybersecurity_attacks.csv` no ambiente |
+| Fluxo real no PostgreSQL 16.16 (`compose.yaml` + `amostra.csv` + `conferencia.sql`) | `java -jar target/cyberinsight-data-engine-0.0.1-SNAPSHOT.jar --app.csv.path=src/test/resources/amostra.csv` (2x) + `psql < conferencia.sql` | **Aprovado** | 1ª execução: `lidos=10, importados=10, duplicados=0, rejeitados=0`; 2ª execução: `lidos=10, importados=0, duplicados=10, rejeitados=0`; `total=10` |
+| Importação com `dados/cybersecurity_attacks.csv` completo | `mvn spring-boot:run` | **Não executado** | Arquivo completo do Kaggle não adicionado em `dados/cybersecurity_attacks.csv` |
 
 ### Cenários validados e evidências dos testes aprovados (execuções isoladas)
 
@@ -178,19 +178,14 @@ Os testes automatizados utilizam JUnit 5, Spring Boot Test e banco H2 em memóri
      [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.510 s -- in com.ulix11.cyberinsight_data_engine.ImportacaoRunnerTest
      ```
 
-### Falhas observadas na execução conjunta (`mvn -B test` / `mvn -B clean package`)
+### Execução integrada no PostgreSQL 16.16 (`compose.yaml`)
 
-Ao rodar toda a suíte no mesmo processo Maven (`mvn -B test`), **20 testes passaram** (`CyberinsightDataEngineApplicationTests`: 1, `ImportacaoRunnerTest`: 2, `ConversorRegistroTest`: 2, `HashRegistroTest`: 3, `ValidadorFormatoTest`: 12) e **14 testes falharam com erro** (`AtaqueCiberneticoRepositoryTest`: 1, `ImportadorCsvTest`: 11, `AtaqueCiberneticoTest`: 2):
+Com o container `cyberinsight-postgres` (`postgres:16-alpine`) ativo via `docker compose up -d --wait`:
 
-- **Erro observado:**
-  ```text
-  org.springframework.dao.InvalidDataAccessResourceUsageException:
-  Could not prepare statement [Table "ATAQUE_CIBERNETICO" not found (this database is empty); SQL statement:
-  select ac1_0.id, ... from ataque_cibernetico ac1_0 [42104-252]]
-  ```
-- **Causa identificada nos logs:** os testes de `ImportacaoRunnerTest` iniciam contextos próprios via `SpringApplicationBuilder`, os quais acabam usando a mesma URL `jdbc:h2:mem:ataques` definida em `src/test/resources/application.properties` com `spring.jpa.hibernate.ddl-auto=create-drop`. Ao encerrar cada subcontexto (`Closing JPA EntityManagerFactory`), o Hibernate remove a tabela `ATAQUE_CIBERNETICO` do banco H2 em memória compartilhado pelo contexto cacheado de `@SpringBootTest`, quebrando os testes de persistência executados na sequência (`AtaqueCiberneticoRepositoryTest`, `ImportadorCsvTest` e `AtaqueCiberneticoTest`).
-- **Observação de compilação:** o compilador reportou aviso de uso de API depreciada do Apache Commons CSV (`1.14.1`) em `ImportadorCsv.java` e `ConversorRegistroTest.java` (`CSVFormat.Builder.build()`).
+- **1ª execução (`--app.csv.path=src/test/resources/amostra.csv`):** criou a tabela `public.ataque_cibernetico` (27 colunas, `payload_data` e `device_information` em `text`, restrição única `uk_ataque_hash`) e registrou `Resumo da importação: lidos=10, importados=10, duplicados=0, rejeitados=0`.
+- **2ª execução (mesmo CSV):** registrou `Resumo da importação: lidos=10, importados=0, duplicados=10, rejeitados=0`.
+- **Conferência SQL (`< conferencia.sql`):** retornou `total = 10` e as 10 linhas da amostra; em seguida a tabela foi limpa (`TRUNCATE TABLE ataque_cibernetico RESTART IDENTITY;`) mantendo o schema pronto para o dataset completo.
 
-### Testes não executados e limitações do ambiente
+### Limitação remanescente
 
-- **Fluxo completo com PostgreSQL real e `conferencia.sql`:** não executado neste ambiente. O comando `docker compose ps` não retornou nenhum serviço PostgreSQL em execução e o diretório `dados/cybersecurity_attacks.csv` não existe no workspace atual. Para validar manualmente em ambiente com Docker ou PostgreSQL local, suba o banco (`docker compose up -d`), garanta o arquivo em `dados/cybersecurity_attacks.csv` (ou ajuste `app.csv.path`), execute `mvn spring-boot:run` duas vezes para comprovar `importados=0` na segunda execução e rode `conferencia.sql`.
+- **Dataset completo (`dados/cybersecurity_attacks.csv`):** não foi importado automaticamente porque o arquivo completo do Kaggle não é versionado neste repositório. Para executá-lo, salve o CSV em `dados/cybersecurity_attacks.csv` (ou configure `APP_CSV_PATH`), garanta o container ativo (`docker compose up -d`) e rode `mvn spring-boot:run`.

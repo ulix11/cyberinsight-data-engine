@@ -1,8 +1,8 @@
+
 package com.ulix11.cyberinsight_data_engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -17,11 +17,10 @@ class ImportacaoRunnerTest {
 	void importaAoIniciar() {
 		try (
 			ConfigurableApplicationContext context = new SpringApplicationBuilder(CyberinsightDataEngineApplication.class)
-				.properties(
-					"app.csv.path=src/test/resources/amostra.csv",
-					"spring.datasource.url=jdbc:h2:mem:runner_importa;DB_CLOSE_DELAY=-1"
+				.run(
+					"--app.csv.path=src/test/resources/amostra.csv",
+					"--spring.datasource.url=jdbc:h2:mem:runner_importa;DB_CLOSE_DELAY=-1"
 				)
-				.run()
 		) {
 			AtaqueCiberneticoRepository repository = context.getBean(AtaqueCiberneticoRepository.class);
 			assertEquals(10, repository.count());
@@ -32,11 +31,10 @@ class ImportacaoRunnerTest {
 	void arquivoInexistenteNaoGrava(CapturedOutput output) {
 		try (
 			ConfigurableApplicationContext context = new SpringApplicationBuilder(CyberinsightDataEngineApplication.class)
-				.properties(
-					"app.csv.path=dados/arquivo-inexistente.csv",
-					"spring.datasource.url=jdbc:h2:mem:runner_inexistente;DB_CLOSE_DELAY=-1"
+				.run(
+					"--app.csv.path=dados/arquivo-inexistente.csv",
+					"--spring.datasource.url=jdbc:h2:mem:runner_inexistente;DB_CLOSE_DELAY=-1"
 				)
-				.run()
 		) {
 			AtaqueCiberneticoRepository repository = context.getBean(AtaqueCiberneticoRepository.class);
 			assertEquals(0, repository.count());
